@@ -1,0 +1,39 @@
+services:
+  web:
+    build: .
+    ports:
+      - "8082:80"
+    volumes:
+      - .:/var/www/html
+    environment:
+      DB_HOST: db
+      DB_NAME: intensity_calc
+      DB_USER: intensity_user
+      DB_PASS: intensity_password
+    depends_on:
+      - db
+
+  db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: intensity_calc
+      MARIADB_USER: intensity_user
+      MARIADB_PASSWORD: intensity_password
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./sql:/docker-entrypoint-initdb.d
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    ports:
+      - "8083:80"
+    environment:
+      PMA_HOST: db
+      PMA_USER: intensity_user
+      PMA_PASSWORD: intensity_password
+    depends_on:
+      - db
+
+volumes:
+  db_data:

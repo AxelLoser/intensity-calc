@@ -1,0 +1,20 @@
+# Lokale Zugangsdaten & Server-Konfiguration
+.env
+.env.*
+api/config.php
+
+# Datenbank-Dumps & Backups
+*.sql
+!sql/schema.sql
+*.json
+!package.json
+!package-lock.json
+!manifest.json
+
+# Lokale Exporte
+export/
+
+# Test-Artefakte & Dependencies
+node_modules/
+test-results/
+playwright-report/

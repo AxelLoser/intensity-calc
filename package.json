@@ -1,0 +1,36 @@
+{
+  "name": "intensity-calc",
+  "version": "1.0.0",
+  "description": "Self-hosted sprint intensity calculator PWA (HTML/CSS/ES modules, PHP JSON API, MariaDB)",
+  "main": "sw.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "npm run test:unit",
+    "test:unit": "node --test tests/unit",
+    "test:e2e": "playwright test --grep-invert @exclusive --pass-with-no-tests && playwright test --grep @exclusive --workers=1 --pass-with-no-tests",
+    "test:smart": "node scripts/test-smart.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AxelLoser/intensity-calc.git"
+  },
+  "keywords": [
+    "sprint",
+    "athletics",
+    "training",
+    "intensity-calculator",
+    "pwa"
+  ],
+  "author": "Axel Loser",
+  "license": "MIT",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/AxelLoser/intensity-calc/issues"
+  },
+  "homepage": "https://github.com/AxelLoser/intensity-calc#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}

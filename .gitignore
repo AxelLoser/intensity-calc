@@ -1,0 +1,25 @@
+# Sensitive configuration
+api/config.php
+
+# Exports
+export/
+
+# Uploaded source attachments (private PDFs/scans, never commit)
+uploads/
+
+#Backups
+.archive/
+
+# Tests (lokale DB-Dumps / Fixtures & Playwright)
+tests/sql-local/
+node_modules/
+playwright-report/
+test-results/
+*.local
+
+
+# Local environment & OS files
+.DS_Store
+Thumbs.db
+.vscode/
+*.log

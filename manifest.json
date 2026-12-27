@@ -1,0 +1,19 @@
+{
+  "name": "Sprint-Intensitätsrechner",
+  "short_name": "Intensitätsrechner",
+  "description": "Berechnung von Sprint-Trainingszeiten (TS, fl., HS) und Intensitätszonen I1–I5.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "lang": "de",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

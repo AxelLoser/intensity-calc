@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f172a">
+  <title>Sprint-Intensitätsrechner</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <!-- Login View -->
+  <section id="login-view" class="login-view hidden" aria-label="Anmeldung">
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="./assets/icon.svg" alt="" width="40" height="40">
+        <div>
+          <h1>Intensitätsrechner</h1>
+          <p class="muted">Sprint-Trainingszeiten &amp; Zonen I1–I5</p>
+        </div>
+      </div>
+
+      <form id="login-form" class="form-stack" novalidate>
+        <div class="field">
+          <label for="login-username">Benutzername</label>
+          <input id="login-username" name="username" type="text" autocomplete="username" required>
+        </div>
+        <div class="field">
+          <label for="login-password">Passwort</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <p id="login-error" class="form-error hidden" role="alert"></p>
+        <button id="login-submit" type="submit" class="btn btn-primary btn-full">Anmelden</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Main App View -->
+  <div id="app-view" class="app-view hidden">
+    <header class="topbar no-print">
+      <div class="topbar-left">
+        <img src="./assets/icon.svg" alt="" width="28" height="28">
+        <span class="topbar-title">Intensitätsrechner</span>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-print" type="button" class="btn btn-secondary">Drucken</button>
+        <button id="btn-users" type="button" class="btn btn-secondary hidden">Benutzer</button>
+        <div class="user-pill">
+          <span id="user-display-name"></span>
+          <span id="user-role-badge" class="role-badge"></span>
+        </div>
+        <button id="btn-logout" type="button" class="btn btn-ghost">Abmelden</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Dedicated Single-Page Print Header -->
+      <section class="print-header print-only" aria-label="Druckkopf">
+        <div class="print-header-top">
+          <div class="print-title">INTENSITÄTSRECHNER</div>
+          <div class="print-meta">
+            <span><strong>Athlet:</strong> <span id="print-athlete-name">–</span></span>
+            <span id="print-group-wrap" class="hidden"><strong>Gruppe:</strong> <span id="print-athlete-group"></span></span>
+            <span><strong>Periode:</strong> <span id="print-period">–</span></span>
+            <span><strong>Datum:</strong> <span id="print-date">–</span></span>
+          </div>
+        </div>
+        <div class="print-targets">
+          <span><strong>Zielleistungen:</strong></span>
+          <span>60m: <strong id="print-t60">–</strong></span>
+          <span>100m: <strong id="print-t100">–</strong></span>
+          <span>200m: <strong id="print-t200">–</strong></span>
+          <span>400m: <strong id="print-t400">–</strong></span>
+        </div>
+      </section>
+
+      <!-- Control Bar: Athlete, Period & Target Times -->
+      <section class="panel controls-panel no-print" aria-label="Athlet und Zielleistungen">
+        <div class="controls-row controls-selection">
+          <div class="field field-grow">
+            <label for="athlete-select">Athlet</label>
+            <div class="inline-group">
+              <select id="athlete-select" aria-label="Athlet auswählen"></select>
+              <button id="btn-athlete-add" type="button" class="btn btn-primary coach-only hidden">+ Athlet</button>
+              <button id="btn-athlete-edit" type="button" class="btn btn-secondary coach-only hidden">Bearbeiten</button>
+              <button id="btn-athlete-delete" type="button" class="btn btn-danger-outline coach-only hidden">Löschen</button>
+            </div>
+          </div>
+
+          <div class="field field-grow">
+            <label for="period-select">Wettkampfperiode / Verlauf</label>
+            <div class="inline-group">
+              <select id="period-select" aria-label="Wettkampfperiode auswählen"></select>
+              <button id="btn-period-new" type="button" class="btn btn-secondary coach-only hidden">+ Neue Periode</button>
+              <button id="btn-period-delete" type="button" class="btn btn-danger-outline coach-only hidden">Löschen</button>
+            </div>
+          </div>
+        </div>
+
+        <p id="athlete-meta-bar" class="athlete-meta hidden"></p>
+
+        <form id="targets-form" class="targets-form" novalidate>
+          <div class="targets-meta-row">
+            <div class="field">
+              <label for="input-period">Periodenname</label>
+              <input id="input-period" name="period" type="text" maxlength="100" placeholder="z. B. Freiluft 2026">
+            </div>
+            <div class="field">
+              <label for="input-recorded-at">Datum</label>
+              <input id="input-recorded-at" name="recorded_at" type="date">
+            </div>
+          </div>
+
+          <div class="targets-grid">
+            <div class="field target-field">
+              <label for="input-t60">60m <span class="unit">(s)</span></label>
+              <input id="input-t60" name="t60" type="text" inputmode="decimal" placeholder="z. B. 7,75" autocomplete="off">
+              <span class="field-hint">30–60m TS, HS, fl.</span>
+            </div>
+            <div class="field target-field">
+              <label for="input-t100">100m <span class="unit">(s)</span></label>
+              <input id="input-t100" name="t100" type="text" inputmode="decimal" placeholder="z. B. 11,95" autocomplete="off">
+              <span class="field-hint">80m, 100m, 120m HS</span>
+            </div>
+            <div class="field target-field">
+              <label for="input-t200">200m <span class="unit">(s)</span></label>
+              <input id="input-t200" name="t200" type="text" inputmode="decimal" placeholder="z. B. 24,00" autocomplete="off">
+              <span class="field-hint">150m–250m HS</span>
+            </div>
+            <div class="field target-field">
+              <label for="input-t400">400m <span class="unit">(s)</span></label>
+              <input id="input-t400" name="t400" type="text" inputmode="decimal" placeholder="z. B. 51,80" autocomplete="off">
+              <span class="field-hint">300m–600m HS</span>
+            </div>
+          </div>
+
+          <div class="targets-actions coach-only hidden">
+            <button id="btn-targets-save" type="submit" class="btn btn-primary">Zielzeiten speichern</button>
+            <span id="targets-dirty-indicator" class="dirty-badge hidden">Ungespeicherte Änderungen</span>
+          </div>
+          <p id="readonly-notice" class="readonly-notice hidden">
+            Nur Lesezugriff: Du kannst alle Athleten, Perioden und Intensitätstabellen einsehen und drucken.
+          </p>
+        </form>
+      </section>
+
+      <!-- Intensity Table -->
+      <section class="panel table-panel" aria-label="Intensitätstabelle">
+        <div class="table-scroll">
+          <table id="intensity-table" class="intensity-table">
+            <thead>
+              <tr class="header-zones">
+                <th rowspan="2" class="col-label">Strecke</th>
+                <th rowspan="2" class="col-dist">m</th>
+                <th rowspan="2" class="col-vavg">v avg<br><span class="sub">m/s</span></th>
+                <th colspan="3" class="zone-hdr zone-i1">I1</th>
+                <th colspan="3" class="zone-hdr zone-i2">I2</th>
+                <th colspan="3" class="zone-hdr zone-i3">I3</th>
+                <th colspan="3" class="zone-hdr zone-i4">I4</th>
+                <th colspan="3" class="zone-hdr zone-i5">I5</th>
+              </tr>
+              <tr class="header-sub">
+                <th class="zone-i1">schnell<br><span class="pct">100 %</span></th>
+                <th class="zone-i1">mitte<br><span class="pct">97,5 %</span></th>
+                <th class="zone-i1">langsam<br><span class="pct">95 %</span></th>
+                <th class="zone-i2">schnell<br><span class="pct">94 %</span></th>
+                <th class="zone-i2">mitte<br><span class="pct">92 %</span></th>
+                <th class="zone-i2">langsam<br><span class="pct">90 %</span></th>
+                <th class="zone-i3">schnell<br><span class="pct">89 %</span></th>
+                <th class="zone-i3">mitte<br><span class="pct">84,5 %</span></th>
+                <th class="zone-i3">langsam<br><span class="pct">80 %</span></th>
+                <th class="zone-i4">schnell<br><span class="pct">79 %</span></th>
+                <th class="zone-i4">mitte<br><span class="pct">72 %</span></th>
+                <th class="zone-i4">langsam<br><span class="pct">65 %</span></th>
+                <th class="zone-i5">schnell<br><span class="pct">64 %</span></th>
+                <th class="zone-i5">mitte<br><span class="pct">57 %</span></th>
+                <th class="zone-i5">langsam<br><span class="pct">50 %</span></th>
+              </tr>
+            </thead>
+            <tbody id="intensity-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Athlete Create/Edit Modal -->
+  <div id="athlete-modal" class="modal hidden no-print" role="dialog" aria-modal="true" aria-labelledby="athlete-modal-title">
+    <div class="modal-backdrop" data-close-modal="athlete-modal"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="athlete-modal-title">Athlet anlegen</h2>
+        <button type="button" class="btn-icon" data-close-modal="athlete-modal" aria-label="Schließen">&times;</button>
+      </div>
+      <form id="athlete-form" class="form-stack" novalidate>
+        <input id="athlete-id" type="hidden">
+        <div class="field">
+          <label for="athlete-name">Name *</label>
+          <input id="athlete-name" type="text" maxlength="120" required>
+        </div>
+        <div class="field">
+          <label for="athlete-group">Trainingsgruppe</label>
+          <input id="athlete-group" type="text" maxlength="100" placeholder="z. B. U20 Sprint">
+        </div>
+        <div class="field">
+          <label for="athlete-user-id">Verknüpftes Benutzerkonto (optional)</label>
+          <select id="athlete-user-id"></select>
+        </div>
+        <div class="field">
+          <label for="athlete-notes">Notizen</label>
+          <textarea id="athlete-notes" rows="3" placeholder="Optionale Hinweise zum Athleten"></textarea>
+        </div>
+        <p id="athlete-form-error" class="form-error hidden" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="athlete-modal">Abbrechen</button>
+          <button id="athlete-save-btn" type="submit" class="btn btn-primary">Speichern</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin User Management Modal -->
+  <div id="users-modal" class="modal hidden no-print" role="dialog" aria-modal="true" aria-labelledby="users-modal-title">
+    <div class="modal-backdrop" data-close-modal="users-modal"></div>
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2 id="users-modal-title">Benutzerverwaltung</h2>
+        <button type="button" class="btn-icon" data-close-modal="users-modal" aria-label="Schließen">&times;</button>
+      </div>
+
+      <div class="users-layout">
+        <div class="users-list-wrap">
+          <table class="simple-table">
+            <thead>
+              <tr>
+                <th>Benutzername</th>
+                <th>Anzeigename</th>
+                <th>Rolle</th>
+                <th>Aktionen</th>
+              </tr>
+            </thead>
+            <tbody id="users-tbody"></tbody>
+          </table>
+        </div>
+
+        <form id="user-form" class="form-stack user-form-card" novalidate>
+          <h3 id="user-form-title">Neuer Benutzer</h3>
+          <input id="user-id" type="hidden">
+          <div class="field">
+            <label for="user-username">Benutzername *</label>
+            <input id="user-username" type="text" maxlength="60" required>
+          </div>
+          <div class="field">
+            <label for="user-display">Anzeigename *</label>
+            <input id="user-display" type="text" maxlength="100" required>
+          </div>
+          <div class="field">
+            <label for="user-role">Rolle *</label>
+            <select id="user-role">
+              <option value="athlete">Athlet (nur lesend)</option>
+              <option value="coach">Trainer (Athleten &amp; Zielzeiten)</option>
+              <option value="admin">Administrator (Vollzugriff)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="user-password">Passwort <span id="user-password-hint" class="muted">(mind. 6 Zeichen)</span></label>
+            <input id="user-password" type="password" autocomplete="new-password">
+          </div>
+          <p id="user-form-error" class="form-error hidden" role="alert"></p>
+          <div class="modal-actions">
+            <button id="user-form-reset" type="button" class="btn btn-secondary">Zurücksetzen</button>
+            <button id="user-save-btn" type="submit" class="btn btn-primary">Benutzer speichern</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

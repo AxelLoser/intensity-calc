@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Sprint-Intensitätsrechner">
+  <rect width="128" height="128" rx="24" fill="#0f172a" />
+  <path d="M18 92 L110 92" stroke="#334155" stroke-width="5" stroke-linecap="round" />
+  <path d="M18 106 L110 106" stroke="#334155" stroke-width="5" stroke-linecap="round" />
+  <path d="M72 20 L38 68 H62 L54 104 L92 54 H68 Z" fill="#f97316" />
+</svg>

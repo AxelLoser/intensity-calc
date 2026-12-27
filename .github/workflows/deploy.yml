@@ -1,0 +1,55 @@
+name: Deploy Intensity Calculator to IONOS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch: # Allows manual trigger in GitHub UI
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install lftp
+        run: sudo apt-get update && sudo apt-get install -y lftp
+
+      - name: Sync files via SFTP
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+          REMOTE_DIR: /apps/intensity-calc
+        run: |
+          lftp -c "
+            set sftp:auto-confirm yes;
+            set ssl:verify-certificate no;
+            open -u \"$SFTP_USER\",\"$SFTP_PASSWORD\" sftp://\"$SFTP_HOST\";
+            mirror -R --delete --verbose \
+              --exclude ^\.git/ \
+              --exclude ^\.github/ \
+              --exclude ^\.gitignore$ \
+              --exclude ^\.aiexclude$ \
+              --exclude ^\.htaccess$ \
+              --exclude ^\.htpasswd$ \
+              --exclude ^sql/ \
+              --exclude ^docs/ \
+              --exclude ^scripts/ \
+              --exclude ^tests/ \
+              --exclude ^export/ \
+              --exclude ^uploads/ \
+              --exclude ^api/config\.php$ \
+              --exclude ^api/config\.example\.php$ \
+              --exclude ^AGENTS\.md$ \
+              --exclude ^README\.md$ \
+              --exclude ^Dockerfile$ \
+              --exclude ^docker-compose\.yml$ \
+              --exclude ^package\.json$ \
+              --exclude ^package-lock\.json$ \
+              --exclude ^playwright\.config\.mjs$ \
+              ./ \"$REMOTE_DIR\";
+            bye
+          "
