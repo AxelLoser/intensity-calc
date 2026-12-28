@@ -1,4 +1,4 @@
-const CACHE_NAME = 'intensity-calc-shell-v1';
+const CACHE_NAME = 'intensity-calc-shell-v2';
 
 const APP_SHELL_ASSETS = [
   './',

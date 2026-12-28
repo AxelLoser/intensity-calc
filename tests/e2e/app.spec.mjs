@@ -236,4 +236,41 @@ test.describe('PWA UI, live calculation, RBAC & print view', () => {
       await cleanupCtx.dispose();
     }
   });
+
+  test('renders mobile viewport without horizontal page overflow or overflowing target inputs', async ({ page }) => {
+    const assertNoBrowserErrors = attachBrowserErrorGuards(page);
+
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 360, height: 800 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await uiLogin(page, 'admin');
+
+      const layout = await page.evaluate(() => {
+        const vw = window.innerWidth;
+        const docScrollWidth = document.documentElement.scrollWidth;
+        const panelRect = document.querySelector('.controls-panel').getBoundingClientRect();
+        const topbarRect = document.querySelector('.topbar').getBoundingClientRect();
+        const inputs = ['#input-t60', '#input-t100', '#input-t200', '#input-t400'].map((sel) => {
+          const r = document.querySelector(sel).getBoundingClientRect();
+          return { sel, left: r.left, right: r.right, width: r.width };
+        });
+        return { vw, docScrollWidth, panelLeft: panelRect.left, panelRight: panelRect.right, topbarRight: topbarRect.right, inputs };
+      });
+
+      expect(layout.docScrollWidth, `No horizontal overflow at ${viewport.width}px`).toBeLessThanOrEqual(layout.vw);
+      expect(layout.topbarRight, `Topbar fits viewport at ${viewport.width}px`).toBeLessThanOrEqual(layout.vw + 1);
+      for (const inp of layout.inputs) {
+        expect(inp.left, `${inp.sel} left inside panel at ${viewport.width}px`).toBeGreaterThanOrEqual(layout.panelLeft);
+        expect(inp.right, `${inp.sel} right inside panel at ${viewport.width}px`).toBeLessThanOrEqual(layout.panelRight + 1);
+        expect(inp.width, `${inp.sel} remains usable at ${viewport.width}px`).toBeGreaterThan(80);
+      }
+
+      await page.click('#btn-logout');
+      await expect(page.locator('#login-view')).toBeVisible();
+    }
+
+    assertNoBrowserErrors();
+  });
 });

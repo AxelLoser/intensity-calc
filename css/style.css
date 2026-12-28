@@ -145,6 +145,10 @@ body {
 }
 
 /* Layout & Panels */
+.app-view {
+  overflow-x: clip;
+}
+
 .container {
   max-width: 1440px;
   margin: 0 auto;
@@ -176,6 +180,7 @@ body {
 
 .field-grow {
   flex: 1 1 320px;
+  min-width: 0;
 }
 
 .inline-group {
@@ -210,6 +215,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .field label {
@@ -222,6 +228,9 @@ body {
 .field select,
 .field textarea {
   font: inherit;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 7px 10px;
   border: 1px solid var(--border);
   border-radius: 7px;
@@ -252,14 +261,14 @@ body {
 
 .targets-meta-row {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(150px, 200px);
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 200px);
   gap: 12px;
   max-width: 560px;
 }
 
 .targets-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(120px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -606,15 +615,76 @@ body {
 /* Responsive */
 @media (max-width: 780px) {
   .targets-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
 
   .targets-meta-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: none;
   }
 
   .users-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .topbar-actions .btn {
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+
+  .user-pill {
+    font-size: 12px;
+    padding: 3px 8px;
+  }
+
+  .container {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .controls-panel {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .controls-row {
+    gap: 12px;
+  }
+
+  .field-grow {
+    flex: 1 1 100%;
+  }
+
+  .inline-group select {
+    flex: 1 1 100%;
+  }
+
+  .inline-group .btn {
+    flex: 1 1 auto;
+    text-align: center;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
+  .target-field input {
+    padding: 7px 6px;
+  }
+
+  .targets-actions .btn {
+    width: 100%;
   }
 }
 
