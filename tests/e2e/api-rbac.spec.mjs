@@ -16,131 +16,191 @@ test.describe('Domain API & RBAC boundaries (api/api.php)', () => {
     }
   });
 
-  test('allows coach to manage athletes and target times while athlete has read-only access', async ({ playwright, baseURL }) => {
+  test('allows coach to manage all athletes while athlete can manage only their own linked profile and target times', async ({ playwright, baseURL }) => {
+    const adminCtx = await playwright.request.newContext({ baseURL });
     const coachCtx = await playwright.request.newContext({ baseURL });
     const athleteCtx = await playwright.request.newContext({ baseURL });
-    let createdAthleteId = null;
+    const tempUsername = `e2e_self_ath_${Date.now()}`;
+    const tempPassword = 'tempPassword123';
+    let tempUserId = null;
+    let foreignAthleteId = null;
+    let ownAthleteId = null;
 
     try {
+      await apiLogin(adminCtx, 'admin');
       await apiLogin(coachCtx, 'coach');
-      const athleteUser = await apiLogin(athleteCtx, 'athlete');
 
-      // Athlete cannot write to any mutating endpoint
-      const deniedCalls = [
-        await athleteCtx.post('/api/api.php?action=save_athlete', { data: { name: 'Blocked Athlete' } }),
-        await athleteCtx.delete('/api/api.php?action=delete_athlete&id=1'),
-        await athleteCtx.post('/api/api.php?action=save_target_time', { data: { athlete_id: 1, t60: 7.75 } }),
-        await athleteCtx.delete('/api/api.php?action=delete_target_time&id=1'),
-      ];
-      for (const res of deniedCalls) {
-        expect(res.status(), 'Athlete must receive 403 on write operations').toBe(403);
-      }
-
-      // Coach creates an athlete linked to the athlete user account
-      const createAthleteRes = await coachCtx.post('/api/api.php?action=save_athlete', {
+      // Create an isolated athlete user so parallel tests or local dev profiles never collide
+      const userCreateRes = await adminCtx.post('/api/users.php?action=save', {
         data: {
-          name: `E2E Sprinter ${Date.now()}`,
+          username: tempUsername,
+          display_name: 'Isolated E2E Athlete',
+          role: 'athlete',
+          password: tempPassword,
+        },
+      });
+      expect(userCreateRes.status()).toBe(200);
+      tempUserId = (await userCreateRes.json()).id;
+
+      const loginRes = await athleteCtx.post('/api/auth.php?action=login', {
+        data: { username: tempUsername, password: tempPassword },
+      });
+      expect(loginRes.status()).toBe(200);
+      const athleteUser = (await loginRes.json()).user;
+
+      // Coach creates a foreign (unlinked) athlete and target time
+      const foreignCreate = await coachCtx.post('/api/api.php?action=save_athlete', {
+        data: {
+          name: `Foreign Sprinter ${Date.now()}`,
           training_group: 'U20 Sprint',
-          user_id: athleteUser.id,
-          notes: 'Halle 2026',
+          notes: 'Coach-managed',
         },
       });
-      expect(createAthleteRes.status()).toBe(200);
-      const { athlete } = await createAthleteRes.json();
-      createdAthleteId = athlete.id;
-      expect(athlete.user_id).toBe(athleteUser.id);
-      expect(athlete.training_group).toBe('U20 Sprint');
+      expect(foreignCreate.status()).toBe(200);
+      foreignAthleteId = (await foreignCreate.json()).athlete.id;
 
-      // Coach updates the athlete
-      const updateAthleteRes = await coachCtx.post('/api/api.php?action=save_athlete', {
+      const foreignTtRes = await coachCtx.post('/api/api.php?action=save_target_time', {
         data: {
-          id: createdAthleteId,
-          name: `${athlete.name} Updated`,
-          training_group: 'Aktive Sprint',
-          user_id: athleteUser.id,
-          notes: 'Freiluft 2026',
-        },
-      });
-      expect(updateAthleteRes.status()).toBe(200);
-      const updatedAthlete = (await updateAthleteRes.json()).athlete;
-      expect(updatedAthlete.training_group).toBe('Aktive Sprint');
-
-      // Coach creates two target time entries (testing comma parsing and partial targets)
-      const tt1Res = await coachCtx.post('/api/api.php?action=save_target_time', {
-        data: {
-          athlete_id: createdAthleteId,
-          period: 'Halle 2026',
-          recorded_at: '2026-01-15',
-          t60: '7,75',
-          t100: null,
-          t200: '24,00',
-          t400: null,
-        },
-      });
-      expect(tt1Res.status()).toBe(200);
-      const tt1 = (await tt1Res.json()).target_time;
-      expect(tt1.t60).toBe(7.75);
-      expect(tt1.t100).toBeNull();
-      expect(tt1.t200).toBe(24);
-
-      const tt2Res = await coachCtx.post('/api/api.php?action=save_target_time', {
-        data: {
-          athlete_id: createdAthleteId,
+          athlete_id: foreignAthleteId,
           period: 'Freiluft 2026',
           recorded_at: '2026-05-01',
           t60: 7.65,
           t100: '11,85',
-          t200: 23.8,
-          t400: '51,40',
         },
       });
-      expect(tt2Res.status()).toBe(200);
-      const tt2 = (await tt2Res.json()).target_time;
+      expect(foreignTtRes.status()).toBe(200);
+      const foreignTt = (await foreignTtRes.json()).target_time;
 
-      // Coach updates tt1
-      const tt1UpdateRes = await coachCtx.post('/api/api.php?action=save_target_time', {
+      // Athlete CANNOT modify or delete the foreign athlete or its target times
+      const deniedForeignCalls = [
+        await athleteCtx.post('/api/api.php?action=save_athlete', {
+          data: { id: foreignAthleteId, name: 'Hijacked' },
+        }),
+        await athleteCtx.delete(`/api/api.php?action=delete_athlete&id=${foreignAthleteId}`),
+        await athleteCtx.post('/api/api.php?action=save_target_time', {
+          data: { athlete_id: foreignAthleteId, t60: 7.75 },
+        }),
+        await athleteCtx.post('/api/api.php?action=save_target_time', {
+          data: { id: foreignTt.id, athlete_id: foreignAthleteId, t60: 7.5 },
+        }),
+        await athleteCtx.delete(`/api/api.php?action=delete_target_time&id=${foreignTt.id}`),
+      ];
+      for (const res of deniedForeignCalls) {
+        expect(res.status(), 'Athlete must receive 403 on foreign records').toBe(403);
+      }
+
+      // Athlete CAN create their own single profile (server enforces user_id = currentUser.id even if payload spoofs user_id)
+      const ownCreate = await athleteCtx.post('/api/api.php?action=save_athlete', {
         data: {
-          id: tt1.id,
-          athlete_id: createdAthleteId,
+          name: `Self Sprinter ${Date.now()}`,
+          training_group: 'U18 Sprint',
+          user_id: 1, // spoof attempt must be ignored server-side
+          notes: 'Eigene Daten',
+        },
+      });
+      expect(ownCreate.status()).toBe(200);
+      const ownAthlete = (await ownCreate.json()).athlete;
+      ownAthleteId = ownAthlete.id;
+      expect(ownAthlete.user_id).toBe(athleteUser.id);
+
+      // Athlete CANNOT create a second athlete profile
+      const secondProfileAttempt = await athleteCtx.post('/api/api.php?action=save_athlete', {
+        data: { name: 'Second Athlete Attempt' },
+      });
+      expect(secondProfileAttempt.status()).toBe(403);
+
+      // Athlete CAN update own profile, but CANNOT delete even own athlete profile
+      const ownUpdate = await athleteCtx.post('/api/api.php?action=save_athlete', {
+        data: {
+          id: ownAthleteId,
+          name: `${ownAthlete.name} Updated`,
+          training_group: 'U20 Sprint',
+          notes: 'Aktualisiert',
+        },
+      });
+      expect(ownUpdate.status()).toBe(200);
+      expect((await ownUpdate.json()).athlete.training_group).toBe('U20 Sprint');
+
+      const ownDeleteAttempt = await athleteCtx.delete(`/api/api.php?action=delete_athlete&id=${ownAthleteId}`);
+      expect(ownDeleteAttempt.status()).toBe(403);
+
+      // Athlete CAN create, update, and delete target times for own profile
+      const ownTtCreate = await athleteCtx.post('/api/api.php?action=save_target_time', {
+        data: {
+          athlete_id: ownAthleteId,
+          period: 'Halle 2026',
+          recorded_at: '2026-01-15',
+          t60: '7,75',
+          t200: '24,00',
+        },
+      });
+      expect(ownTtCreate.status()).toBe(200);
+      const ownTt = (await ownTtCreate.json()).target_time;
+      expect(ownTt.t60).toBe(7.75);
+      expect(ownTt.t200).toBe(24);
+
+      const ownTtUpdate = await athleteCtx.post('/api/api.php?action=save_target_time', {
+        data: {
+          id: ownTt.id,
+          athlete_id: ownAthleteId,
           period: 'Halle 2026 rev',
           recorded_at: '2026-01-20',
           t60: 7.72,
           t100: 11.95,
-          t200: 24.0,
-          t400: 51.8,
         },
       });
-      expect(tt1UpdateRes.status()).toBe(200);
-      expect((await tt1UpdateRes.json()).target_time.period).toBe('Halle 2026 rev');
+      expect(ownTtUpdate.status()).toBe(200);
+      expect((await ownTtUpdate.json()).target_time.period).toBe('Halle 2026 rev');
 
-      // Athlete can read all athletes and target times (ordered newest first), without assignable_users list
+      // Athlete CANNOT hijack foreign target_time ID even by sending own athlete_id
+      const hijackTtAttempt = await athleteCtx.post('/api/api.php?action=save_target_time', {
+        data: {
+          id: foreignTt.id,
+          athlete_id: ownAthleteId,
+          t60: 7.5,
+        },
+      });
+      expect(hijackTtAttempt.status()).toBe(403);
+
+      // Athlete CAN delete own target time
+      const ownTtDelete = await athleteCtx.delete(`/api/api.php?action=delete_target_time&id=${ownTt.id}`);
+      expect(ownTtDelete.status()).toBe(200);
+
+      // Athlete can read all athletes (without assignable_users list)
       const athleteAllRes = await athleteCtx.get('/api/api.php?action=all');
       expect(athleteAllRes.status()).toBe(200);
       const allData = await athleteAllRes.json();
       expect(allData.assignable_users).toEqual([]);
-      expect(allData.athletes.some((a) => a.id === createdAthleteId)).toBe(true);
+      expect(allData.athletes.some((a) => a.id === foreignAthleteId)).toBe(true);
+      expect(allData.athletes.some((a) => a.id === ownAthleteId)).toBe(true);
 
-      const athleteTimes = allData.target_times.filter((t) => t.athlete_id === createdAthleteId);
-      expect(athleteTimes.length).toBe(2);
-      expect(athleteTimes[0].id).toBe(tt2.id);
-      expect(athleteTimes[1].id).toBe(tt1.id);
+      // Coach can edit and delete BOTH athletes (with cascade removal of target_times)
+      const coachEditOwn = await coachCtx.post('/api/api.php?action=save_target_time', {
+        data: { athlete_id: ownAthleteId, period: 'Coach Entry', t60: 7.6 },
+      });
+      expect(coachEditOwn.status()).toBe(200);
 
-      // Coach deletes one target time entry
-      const delTtRes = await coachCtx.delete(`/api/api.php?action=delete_target_time&id=${tt1.id}`);
-      expect(delTtRes.status()).toBe(200);
+      const delForeign = await coachCtx.delete(`/api/api.php?action=delete_athlete&id=${foreignAthleteId}`);
+      expect(delForeign.status()).toBe(200);
+      foreignAthleteId = null;
 
-      // Coach deletes the athlete (cascades remaining target time tt2)
-      const delAthleteRes = await coachCtx.delete(`/api/api.php?action=delete_athlete&id=${createdAthleteId}`);
-      expect(delAthleteRes.status()).toBe(200);
-      createdAthleteId = null;
+      const delOwn = await coachCtx.delete(`/api/api.php?action=delete_athlete&id=${ownAthleteId}`);
+      expect(delOwn.status()).toBe(200);
+      ownAthleteId = null;
 
-      // Verify cascade removal
       const afterAll = await (await coachCtx.get('/api/api.php?action=all')).json();
-      expect(afterAll.target_times.some((t) => t.id === tt2.id)).toBe(false);
+      expect(afterAll.target_times.some((t) => t.id === foreignTt.id)).toBe(false);
     } finally {
-      if (createdAthleteId) {
-        await coachCtx.delete(`/api/api.php?action=delete_athlete&id=${createdAthleteId}`);
+      if (foreignAthleteId) {
+        await coachCtx.delete(`/api/api.php?action=delete_athlete&id=${foreignAthleteId}`);
       }
+      if (ownAthleteId) {
+        await coachCtx.delete(`/api/api.php?action=delete_athlete&id=${ownAthleteId}`);
+      }
+      if (tempUserId) {
+        await adminCtx.delete(`/api/users.php?action=delete&id=${tempUserId}`);
+      }
+      await adminCtx.dispose();
       await coachCtx.dispose();
       await athleteCtx.dispose();
     }

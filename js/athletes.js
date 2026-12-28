@@ -31,6 +31,7 @@ export function createAthletesController({ getCurrentUser }) {
   const inputT200 = document.getElementById('input-t200');
   const inputT400 = document.getElementById('input-t400');
   const btnTargetsSave = document.getElementById('btn-targets-save');
+  const targetsActions = document.getElementById('targets-actions');
   const dirtyBadge = document.getElementById('targets-dirty-indicator');
   const readonlyNotice = document.getElementById('readonly-notice');
 
@@ -42,6 +43,7 @@ export function createAthletesController({ getCurrentUser }) {
   const athleteIdInput = document.getElementById('athlete-id');
   const athleteNameInput = document.getElementById('athlete-name');
   const athleteGroupInput = document.getElementById('athlete-group');
+  const athleteUserField = document.getElementById('athlete-user-field');
   const athleteUserSelect = document.getElementById('athlete-user-id');
   const athleteNotesInput = document.getElementById('athlete-notes');
   const athleteFormError = document.getElementById('athlete-form-error');
@@ -56,9 +58,30 @@ export function createAthletesController({ getCurrentUser }) {
     dirty: false,
   };
 
-  function canEdit() {
+  function isCoachOrAdmin() {
     const user = getCurrentUser();
     return Boolean(user && (user.role === 'admin' || user.role === 'coach'));
+  }
+
+  function isOwnAthlete(athlete) {
+    const user = getCurrentUser();
+    return Boolean(user && athlete && athlete.user_id === user.id);
+  }
+
+  function hasOwnAthlete() {
+    const user = getCurrentUser();
+    return Boolean(user && state.athletes.some((a) => a.user_id === user.id));
+  }
+
+  function canCreateAthlete() {
+    if (isCoachOrAdmin()) return true;
+    const user = getCurrentUser();
+    return Boolean(user && user.role === 'athlete' && !hasOwnAthlete());
+  }
+
+  function canEditSelectedAthlete() {
+    if (isCoachOrAdmin()) return true;
+    return isOwnAthlete(getSelectedAthlete());
   }
 
   function getSelectedAthlete() {
@@ -77,15 +100,33 @@ export function createAthletesController({ getCurrentUser }) {
 
   function setDirty(isDirty) {
     state.dirty = isDirty;
-    dirtyBadge.classList.toggle('hidden', !isDirty || !canEdit());
+    dirtyBadge.classList.toggle('hidden', !isDirty || !canEditSelectedAthlete());
   }
 
   function applyRoleVisibility() {
-    const editable = canEdit();
-    document.querySelectorAll('.coach-only').forEach((el) => {
-      el.classList.toggle('hidden', !editable);
-    });
-    readonlyNotice.classList.toggle('hidden', editable);
+    const manager = isCoachOrAdmin();
+    const editable = canEditSelectedAthlete();
+    const creatable = canCreateAthlete();
+    const hasAthlete = Boolean(getSelectedAthlete());
+
+    btnAthleteAdd.classList.toggle('hidden', !creatable);
+    btnAthleteAdd.textContent = manager ? '+ Athlet' : '+ Mein Profil';
+
+    btnAthleteEdit.classList.toggle('hidden', !editable);
+    btnAthleteDelete.classList.toggle('hidden', !manager);
+
+    btnPeriodNew.classList.toggle('hidden', !editable);
+    btnPeriodDelete.classList.toggle('hidden', !editable);
+    targetsActions.classList.toggle('hidden', !editable);
+
+    if (!editable) {
+      readonlyNotice.textContent = !manager && !hasOwnAthlete()
+        ? 'Lege über „+ Mein Profil“ dein eigenes Profil an, um eigene Zielzeiten einzugeben. Fremde Profile sind nur lesbar.'
+        : 'Nur Lesezugriff: Du kannst nur deine eigenen Daten bearbeiten und speichern.';
+      readonlyNotice.classList.remove('hidden');
+    } else {
+      readonlyNotice.classList.add('hidden');
+    }
 
     const textInputs = [inputPeriod, inputT60, inputT100, inputT200, inputT400];
     for (const el of textInputs) {
@@ -94,12 +135,11 @@ export function createAthletesController({ getCurrentUser }) {
     inputRecordedAt.readOnly = !editable;
     inputRecordedAt.disabled = !editable;
 
-    const hasAthlete = Boolean(getSelectedAthlete());
-    btnAthleteEdit.disabled = !hasAthlete;
-    btnAthleteDelete.disabled = !hasAthlete;
-    btnPeriodNew.disabled = !hasAthlete;
-    btnPeriodDelete.disabled = !getSelectedTargetTime();
-    btnTargetsSave.disabled = !hasAthlete;
+    btnAthleteEdit.disabled = !hasAthlete || !editable;
+    btnAthleteDelete.disabled = !hasAthlete || !manager;
+    btnPeriodNew.disabled = !hasAthlete || !editable;
+    btnPeriodDelete.disabled = !getSelectedTargetTime() || !editable;
+    btnTargetsSave.disabled = !hasAthlete || !editable;
   }
 
   function renderAthleteSelect() {
@@ -232,23 +272,26 @@ export function createAthletesController({ getCurrentUser }) {
   }
 
   function openAthleteModal(athlete = null) {
+    const manager = isCoachOrAdmin();
+    const currentUser = getCurrentUser();
     athleteFormError.classList.add('hidden');
     athleteFormError.textContent = '';
+    athleteUserField.classList.toggle('hidden', !manager);
 
     if (athlete) {
-      athleteModalTitle.textContent = 'Athlet bearbeiten';
+      athleteModalTitle.textContent = manager ? 'Athlet bearbeiten' : 'Mein Profil bearbeiten';
       athleteIdInput.value = String(athlete.id);
       athleteNameInput.value = athlete.name;
       athleteGroupInput.value = athlete.training_group || '';
       athleteNotesInput.value = athlete.notes || '';
-      populateAssignableUsersSelect(athlete.user_id);
+      if (manager) populateAssignableUsersSelect(athlete.user_id);
     } else {
-      athleteModalTitle.textContent = 'Athlet anlegen';
+      athleteModalTitle.textContent = manager ? 'Athlet anlegen' : 'Mein Profil anlegen';
       athleteIdInput.value = '';
-      athleteNameInput.value = '';
+      athleteNameInput.value = manager ? '' : (currentUser?.display_name || '');
       athleteGroupInput.value = '';
       athleteNotesInput.value = '';
-      populateAssignableUsersSelect(null);
+      if (manager) populateAssignableUsersSelect(null);
     }
 
     openModal('athlete-modal');
@@ -296,7 +339,7 @@ export function createAthletesController({ getCurrentUser }) {
 
   for (const inputEl of [inputPeriod, inputRecordedAt, inputT60, inputT100, inputT200, inputT400]) {
     inputEl.addEventListener('input', () => {
-      if (canEdit()) setDirty(true);
+      if (canEditSelectedAthlete()) setDirty(true);
       recalculateAndRender();
     });
   }
@@ -337,9 +380,11 @@ export function createAthletesController({ getCurrentUser }) {
       id: athleteIdInput.value ? Number(athleteIdInput.value) : null,
       name: athleteNameInput.value.trim(),
       training_group: athleteGroupInput.value.trim() || null,
-      user_id: athleteUserSelect.value ? Number(athleteUserSelect.value) : null,
       notes: athleteNotesInput.value.trim() || null,
     };
+    if (isCoachOrAdmin()) {
+      payload.user_id = athleteUserSelect.value ? Number(athleteUserSelect.value) : null;
+    }
 
     athleteSaveBtn.disabled = true;
     try {
@@ -392,7 +437,7 @@ export function createAthletesController({ getCurrentUser }) {
 
   targetsForm.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (!canEdit()) return;
+    if (!canEditSelectedAthlete()) return;
 
     const athlete = getSelectedAthlete();
     if (!athlete) {

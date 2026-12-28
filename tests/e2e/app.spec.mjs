@@ -139,29 +139,45 @@ test.describe('PWA UI, live calculation, RBAC & print view', () => {
     }
   });
 
-  test('shows read-only UI for athlete role and preselects linked athlete profile', async ({ page, playwright, baseURL }) => {
+  test('allows athlete to edit own linked profile & target times while keeping other athletes read-only', async ({ page, playwright, baseURL }) => {
     const assertNoBrowserErrors = attachBrowserErrorGuards(page);
+    const adminCtx = await playwright.request.newContext({ baseURL });
     const coachCtx = await playwright.request.newContext({ baseURL });
-    const athleteApiCtx = await playwright.request.newContext({ baseURL });
-    const linkedName = `E2E Linked Athlete ${Date.now()}`;
-    let createdAthleteId = null;
+    const tempUsername = `e2e_ui_ath_${Date.now()}`;
+    const tempPassword = 'tempPassword123';
+    const linkedName = `E2E Own Athlete ${Date.now()}`;
+    const otherName = `E2E Other Athlete ${Date.now()}`;
+    let tempUserId = null;
+    let ownAthleteId = null;
+    let otherAthleteId = null;
 
     try {
+      await apiLogin(adminCtx, 'admin');
       await apiLogin(coachCtx, 'coach');
-      const athleteUser = await apiLogin(athleteApiCtx, 'athlete');
 
-      const createRes = await coachCtx.post('/api/api.php?action=save_athlete', {
+      const userCreateRes = await adminCtx.post('/api/users.php?action=save', {
+        data: {
+          username: tempUsername,
+          display_name: 'UI Isolated Athlete',
+          role: 'athlete',
+          password: tempPassword,
+        },
+      });
+      expect(userCreateRes.status()).toBe(200);
+      tempUserId = (await userCreateRes.json()).id;
+
+      const ownCreateRes = await coachCtx.post('/api/api.php?action=save_athlete', {
         data: {
           name: linkedName,
           training_group: 'Sprint A',
-          user_id: athleteUser.id,
+          user_id: tempUserId,
         },
       });
-      createdAthleteId = (await createRes.json()).athlete.id;
+      ownAthleteId = (await ownCreateRes.json()).athlete.id;
 
       await coachCtx.post('/api/api.php?action=save_target_time', {
         data: {
-          athlete_id: createdAthleteId,
+          athlete_id: ownAthleteId,
           period: 'Winter 2026',
           recorded_at: '2026-02-01',
           t60: 7.75,
@@ -169,33 +185,79 @@ test.describe('PWA UI, live calculation, RBAC & print view', () => {
         },
       });
 
-      await uiLogin(page, 'athlete');
+      const otherCreateRes = await coachCtx.post('/api/api.php?action=save_athlete', {
+        data: {
+          name: otherName,
+          training_group: 'Sprint B',
+        },
+      });
+      otherAthleteId = (await otherCreateRes.json()).athlete.id;
 
-      // Linked athlete should be preselected automatically
-      await expect(page.locator('#athlete-select')).toHaveValue(String(createdAthleteId));
+      await coachCtx.post('/api/api.php?action=save_target_time', {
+        data: {
+          athlete_id: otherAthleteId,
+          period: 'Fremd 2026',
+          recorded_at: '2026-03-01',
+          t60: 7.4,
+        },
+      });
+
+      // Log in via UI as our isolated athlete user
+      await page.goto('/');
+      await expect(page.locator('#login-view')).toBeVisible();
+      await page.fill('#login-username', tempUsername);
+      await page.fill('#login-password', tempPassword);
+      await page.click('#login-submit');
+      await expect(page.locator('#app-view')).toBeVisible();
+
+      // Linked own athlete is preselected and editable
+      await expect(page.locator('#athlete-select')).toHaveValue(String(ownAthleteId));
       await expect(page.locator('#input-period')).toHaveValue('Winter 2026');
       await expect(page.locator('tr[data-row-id="60m_ts"] td').nth(3)).toHaveText('7,75');
 
-      // Read-only UI boundaries
-      await expect(page.locator('#readonly-notice')).toBeVisible();
+      await expect(page.locator('#readonly-notice')).toBeHidden();
       await expect(page.locator('#btn-print')).toBeVisible();
-      await expect(page.locator('#btn-users')).toBeHidden();
+      await expect(page.locator('#btn-targets-save')).toBeVisible();
+      await expect(page.locator('#btn-period-new')).toBeVisible();
+      await expect(page.locator('#btn-athlete-edit')).toBeVisible();
+      // Athletes cannot delete athlete profiles, create a second profile, or manage users
       await expect(page.locator('#btn-athlete-add')).toBeHidden();
-      await expect(page.locator('#btn-athlete-edit')).toBeHidden();
       await expect(page.locator('#btn-athlete-delete')).toBeHidden();
-      await expect(page.locator('#btn-period-new')).toBeHidden();
-      await expect(page.locator('#btn-targets-save')).toBeHidden();
+      await expect(page.locator('#btn-users')).toBeHidden();
 
+      // Athlete edits own target time and persists across reload
+      await page.fill('#input-t60', '7,60');
+      await page.click('#btn-targets-save');
+      await expect(page.locator('#targets-dirty-indicator')).toBeHidden();
+
+      await page.reload();
+      await expect(page.locator('#athlete-select')).toHaveValue(String(ownAthleteId));
+      await expect(page.locator('#input-t60')).toHaveValue('7,60');
+      await expect(page.locator('tr[data-row-id="60m_ts"] td').nth(3)).toHaveText('7,60');
+
+      // Switching to another athlete switches UI to read-only
+      await page.selectOption('#athlete-select', String(otherAthleteId));
+      await expect(page.locator('#input-period')).toHaveValue('Fremd 2026');
+      await expect(page.locator('#readonly-notice')).toBeVisible();
+      await expect(page.locator('#btn-targets-save')).toBeHidden();
+      await expect(page.locator('#btn-period-new')).toBeHidden();
+      await expect(page.locator('#btn-athlete-edit')).toBeHidden();
       await expect(page.locator('#input-t60')).toHaveAttribute('readonly', '');
       await expect(page.locator('#input-recorded-at')).toBeDisabled();
 
       assertNoBrowserErrors();
     } finally {
-      if (createdAthleteId) {
-        await coachCtx.delete(`/api/api.php?action=delete_athlete&id=${createdAthleteId}`);
+      if (ownAthleteId) {
+        await coachCtx.delete(`/api/api.php?action=delete_athlete&id=${ownAthleteId}`);
       }
+      if (otherAthleteId) {
+        await coachCtx.delete(`/api/api.php?action=delete_athlete&id=${otherAthleteId}`);
+      }
+      if (tempUserId) {
+        await adminCtx.delete(`/api/users.php?action=delete&id=${tempUserId}`);
+      }
+      await adminCtx.dispose();
       await coachCtx.dispose();
-      await athleteApiCtx.dispose();
     }
   });
 

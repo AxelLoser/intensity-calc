@@ -5,14 +5,12 @@ header('Content-Type: application/json; charset=utf-8');
 
 require_once __DIR__ . '/session.php';
 
-// --- Auth & Role Guard ---
+// --- Auth Guard ---
 $currentUser = requireAuth();
-
-// Athletes are strictly read-only on the domain API
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    requireRole(['admin', 'coach'], 'Keine Berechtigung für Änderungen (nur Lesezugriff).');
-}
-// --- End Auth & Role Guard ---
+$currentUserId = (int)($currentUser['id'] ?? 0);
+$currentUserRole = (string)($currentUser['role'] ?? 'athlete');
+$isCoachOrAdmin = in_array($currentUserRole, ['admin', 'coach'], true);
+// --- End Auth Guard ---
 
 require_once __DIR__ . '/db.php';
 
@@ -137,7 +135,7 @@ try {
         );
 
         $assignableUsers = [];
-        if (in_array($currentUser['role'] ?? '', ['admin', 'coach'], true)) {
+        if ($isCoachOrAdmin) {
             $assignableUsers = array_map(
                 static fn(array $u): array => [
                     'id'           => (int)$u['id'],
@@ -156,7 +154,7 @@ try {
         ]);
     }
 
-    // 2. Create or update an athlete (admin & coach)
+    // 2. Create or update an athlete (admin & coach: any; athlete: own linked profile only)
     if ($method === 'POST' && $action === 'save_athlete') {
         $hasId = array_key_exists('id', $input) && $input['id'] !== null && $input['id'] !== '';
         $id = $hasId ? parsePositiveInt($input['id']) : null;
@@ -177,26 +175,36 @@ try {
             respond(['error' => 'Die Trainingsgruppe darf maximal 100 Zeichen lang sein.'], 400);
         }
 
-        $hasUserId = array_key_exists('user_id', $input) && $input['user_id'] !== null && $input['user_id'] !== '';
-        $userId = $hasUserId ? parsePositiveInt($input['user_id']) : null;
-        if ($hasUserId && $userId === null) {
-            respond(['error' => 'Ungültige Benutzer-Zuordnung.'], 400);
-        }
-        if ($userId !== null) {
-            $userStmt = $pdo->prepare('SELECT id FROM users WHERE id = ? LIMIT 1');
-            $userStmt->execute([$userId]);
-            if (!$userStmt->fetch()) {
-                respond(['error' => 'Der ausgewählte Benutzer existiert nicht.'], 400);
-            }
-        }
-
         $notes = emptyToNull($input['notes'] ?? null);
 
+        if ($isCoachOrAdmin) {
+            $hasUserId = array_key_exists('user_id', $input) && $input['user_id'] !== null && $input['user_id'] !== '';
+            $userId = $hasUserId ? parsePositiveInt($input['user_id']) : null;
+            if ($hasUserId && $userId === null) {
+                respond(['error' => 'Ungültige Benutzer-Zuordnung.'], 400);
+            }
+            if ($userId !== null) {
+                $userStmt = $pdo->prepare('SELECT id FROM users WHERE id = ? LIMIT 1');
+                $userStmt->execute([$userId]);
+                if (!$userStmt->fetch()) {
+                    respond(['error' => 'Der ausgewählte Benutzer existiert nicht.'], 400);
+                }
+            }
+        } else {
+            // Athletes can only create or edit their own linked profile; user_id is always forced server-side
+            $userId = $currentUserId;
+        }
+
         if ($id !== null) {
-            $checkStmt = $pdo->prepare('SELECT id FROM athletes WHERE id = ? LIMIT 1');
+            $checkStmt = $pdo->prepare('SELECT id, user_id FROM athletes WHERE id = ? LIMIT 1');
             $checkStmt->execute([$id]);
-            if (!$checkStmt->fetch()) {
+            $existing = $checkStmt->fetch();
+            if (!$existing) {
                 respond(['error' => 'Athlet nicht gefunden.'], 404);
+            }
+
+            if (!$isCoachOrAdmin && (int)($existing['user_id'] ?? 0) !== $currentUserId) {
+                respond(['error' => 'Du darfst nur dein eigenes Athletenprofil bearbeiten.'], 403);
             }
 
             $stmt = $pdo->prepare('
@@ -206,6 +214,14 @@ try {
             ');
             $stmt->execute([$name, $trainingGroup, $userId, $notes, $id]);
         } else {
+            if (!$isCoachOrAdmin) {
+                $ownCheck = $pdo->prepare('SELECT id FROM athletes WHERE user_id = ? LIMIT 1');
+                $ownCheck->execute([$currentUserId]);
+                if ($ownCheck->fetch()) {
+                    respond(['error' => 'Du hast bereits ein eigenes Athletenprofil angelegt.'], 403);
+                }
+            }
+
             $stmt = $pdo->prepare('
                 INSERT INTO athletes (name, training_group, user_id, notes)
                 VALUES (?, ?, ?, ?)
@@ -219,8 +235,10 @@ try {
         respond(['athlete' => formatAthleteRow($fetchStmt->fetch())]);
     }
 
-    // 3. Delete an athlete (admin & coach; cascades target_times)
+    // 3. Delete an athlete (admin & coach only; cascades target_times)
     if ($method === 'DELETE' && $action === 'delete_athlete') {
+        requireRole(['admin', 'coach'], 'Nur Trainer und Administratoren dürfen Athletenprofile löschen.');
+
         $id = parsePositiveInt($_GET['id'] ?? null);
         if ($id === null) {
             respond(['error' => 'Ungültige Athleten-ID.'], 400);
@@ -235,7 +253,7 @@ try {
         respond(['deleted' => $id]);
     }
 
-    // 4. Create or update a target time entry (admin & coach)
+    // 4. Create or update a target time entry (admin & coach: any; athlete: own linked athlete only)
     if ($method === 'POST' && $action === 'save_target_time') {
         $hasId = array_key_exists('id', $input) && $input['id'] !== null && $input['id'] !== '';
         $id = $hasId ? parsePositiveInt($input['id']) : null;
@@ -248,10 +266,15 @@ try {
             respond(['error' => 'Bitte einen gültigen Athleten auswählen.'], 400);
         }
 
-        $athleteCheck = $pdo->prepare('SELECT id FROM athletes WHERE id = ? LIMIT 1');
+        $athleteCheck = $pdo->prepare('SELECT id, user_id FROM athletes WHERE id = ? LIMIT 1');
         $athleteCheck->execute([$athleteId]);
-        if (!$athleteCheck->fetch()) {
+        $targetAthlete = $athleteCheck->fetch();
+        if (!$targetAthlete) {
             respond(['error' => 'Athlet nicht gefunden.'], 404);
+        }
+
+        if (!$isCoachOrAdmin && (int)($targetAthlete['user_id'] ?? 0) !== $currentUserId) {
+            respond(['error' => 'Du darfst nur Zielzeiten für dein eigenes Profil speichern.'], 403);
         }
 
         $period = emptyToNull($input['period'] ?? null) ?? 'Aktuelle Periode';
@@ -270,10 +293,21 @@ try {
         }
 
         if ($id !== null) {
-            $checkStmt = $pdo->prepare('SELECT id FROM target_times WHERE id = ? LIMIT 1');
+            $checkStmt = $pdo->prepare('
+                SELECT tt.id, a.user_id AS owner_user_id
+                FROM target_times tt
+                INNER JOIN athletes a ON a.id = tt.athlete_id
+                WHERE tt.id = ?
+                LIMIT 1
+            ');
             $checkStmt->execute([$id]);
-            if (!$checkStmt->fetch()) {
+            $existingTarget = $checkStmt->fetch();
+            if (!$existingTarget) {
                 respond(['error' => 'Zielzeit-Eintrag nicht gefunden.'], 404);
+            }
+
+            if (!$isCoachOrAdmin && (int)($existingTarget['owner_user_id'] ?? 0) !== $currentUserId) {
+                respond(['error' => 'Du darfst nur eigene Zielzeiten bearbeiten.'], 403);
             }
 
             $stmt = $pdo->prepare('
@@ -296,18 +330,32 @@ try {
         respond(['target_time' => formatTargetTimeRow($fetchStmt->fetch())]);
     }
 
-    // 5. Delete a target time entry (admin & coach)
+    // 5. Delete a target time entry (admin & coach: any; athlete: own linked athlete only)
     if ($method === 'DELETE' && $action === 'delete_target_time') {
         $id = parsePositiveInt($_GET['id'] ?? null);
         if ($id === null) {
             respond(['error' => 'Ungültige Zielzeiten-ID.'], 400);
         }
 
-        $stmt = $pdo->prepare('DELETE FROM target_times WHERE id = ?');
-        $stmt->execute([$id]);
-        if ($stmt->rowCount() === 0) {
+        $checkStmt = $pdo->prepare('
+            SELECT tt.id, a.user_id AS owner_user_id
+            FROM target_times tt
+            INNER JOIN athletes a ON a.id = tt.athlete_id
+            WHERE tt.id = ?
+            LIMIT 1
+        ');
+        $checkStmt->execute([$id]);
+        $existingTarget = $checkStmt->fetch();
+        if (!$existingTarget) {
             respond(['error' => 'Zielzeit-Eintrag nicht gefunden.'], 404);
         }
+
+        if (!$isCoachOrAdmin && (int)($existingTarget['owner_user_id'] ?? 0) !== $currentUserId) {
+            respond(['error' => 'Du darfst nur eigene Zielzeiten löschen.'], 403);
+        }
+
+        $stmt = $pdo->prepare('DELETE FROM target_times WHERE id = ?');
+        $stmt->execute([$id]);
 
         respond(['deleted' => $id]);
     }

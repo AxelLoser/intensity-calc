@@ -9,8 +9,8 @@ Enter up to four target competition times (`60m`, `100m`, `200m`, `400m`) per at
 - **Client-Side Sprint Intensity Calculation (`js/calc.js`)**: Instant calculation of 24 training distances (`30m`–`60m TS`, `30-60m`/`40-70m fl.`, `30m`–`600m HS`), `v avg (m/s)`, and intensity zones `I1`–`I5` (`100%` down to `50%`).
 - **Athletes & Period History**: Manage athletes, training groups, and historical target times per competition period in MariaDB.
 - **Role-Based Access Control (RBAC)**:
-  - `athlete`: Read-only access to athletes and intensity tables.
-  - `coach`: Manage athletes and target times.
+  - `athlete`: Read all athletes & tables; create/edit own linked athlete profile and manage own target times.
+  - `coach`: Manage all athletes and target times.
   - `admin`: Full access including user management.
 - **Single-Page Print View**: Dedicated `@media print` stylesheet formatting the complete intensity sheet cleanly onto one A4 landscape page.
 - **Zero-Dependency PWA**: Native HTML5, CSS3, and JavaScript ES modules (no build step or frontend framework), PHP 8.2 JSON API, and MariaDB.

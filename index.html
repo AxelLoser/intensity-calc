@@ -136,12 +136,12 @@
             </div>
           </div>
 
-          <div class="targets-actions coach-only hidden">
+          <div id="targets-actions" class="targets-actions hidden">
             <button id="btn-targets-save" type="submit" class="btn btn-primary">Zielzeiten speichern</button>
             <span id="targets-dirty-indicator" class="dirty-badge hidden">Ungespeicherte Änderungen</span>
           </div>
           <p id="readonly-notice" class="readonly-notice hidden">
-            Nur Lesezugriff: Du kannst alle Athleten, Perioden und Intensitätstabellen einsehen und drucken.
+            Nur Lesezugriff: Du kannst nur deine eigenen Daten bearbeiten und speichern.
           </p>
         </form>
       </section>
@@ -204,7 +204,7 @@
           <label for="athlete-group">Trainingsgruppe</label>
           <input id="athlete-group" type="text" maxlength="100" placeholder="z. B. U20 Sprint">
         </div>
-        <div class="field">
+        <div id="athlete-user-field" class="field">
           <label for="athlete-user-id">Verknüpftes Benutzerkonto (optional)</label>
           <select id="athlete-user-id"></select>
         </div>
@@ -259,8 +259,8 @@
           <div class="field">
             <label for="user-role">Rolle *</label>
             <select id="user-role">
-              <option value="athlete">Athlet (nur lesend)</option>
-              <option value="coach">Trainer (Athleten &amp; Zielzeiten)</option>
+              <option value="athlete">Athlet (eigene Daten bearbeiten)</option>
+              <option value="coach">Trainer (alle Athleten &amp; Zielzeiten)</option>
               <option value="admin">Administrator (Vollzugriff)</option>
             </select>
           </div>

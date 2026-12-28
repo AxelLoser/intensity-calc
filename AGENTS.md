@@ -23,6 +23,6 @@
 ## Architecture & Security Conventions
 
 - **Frontend:** Keep `js/main.js` as orchestrator, reuse `apiRequest()` in `js/api.js` (preserving `credentials: 'same-origin'`), keep all sprint intensity calculations (24 distances TS/HS/fl., `v avg`, zones I1–I5) strictly client-side in `js/calc.js`, and escape untrusted DOM output with `escapeHtml()`. Do not cache API or non-GET requests in `sw.js`.
-- **Backend & DB:** Keep JSON headers and shared auth guards from `api/session.php`. Always enforce roles server-side (`athlete` = read-only, `coach` = manage athletes & target times, `admin` = full access + user management). Use PDO prepared statements only.
+- **Backend & DB:** Keep JSON headers and shared auth guards from `api/session.php`. Always enforce roles server-side (`athlete` = read all + manage own linked profile & target times, `coach` = manage all athletes & target times, `admin` = full access + user management). Use PDO prepared statements only.
 - **Privacy & Secrets:** Never read, print, log, or commit `.env.test.local`, `api/config.php`, SQL dumps, passwords, or hashes. Never commit files in `export/`.
 - **Tests:** Keep fast logic tests in `tests/unit/*.test.mjs` (`node --test`) and Playwright specs in `tests/e2e/*.spec.mjs`. Always clean up created/modified test data in `try / finally`, fail on browser console/page errors, and cover role boundaries (`athlete`/`coach`/`admin`) when permissions change.

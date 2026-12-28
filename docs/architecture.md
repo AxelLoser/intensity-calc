@@ -176,11 +176,11 @@ Jede Strecke weist eine mittlere Zielgeschwindigkeit `v avg (m/s)` sowie 5 Inten
 
 Rollen werden **immer serverseitig** durchgesetzt; das Frontend blendet nicht erlaubte Aktionen zusätzlich aus.
 
-| Rolle | Lesen (Athleten & Zielzeiten) | Athleten & Zielzeiten anlegen/bearbeiten/löschen | Benutzerverwaltung (`api/users.php`) |
-|---|---|---|---|
-| `athlete` | Ja (nur lesend) | Nein (`403`) | Nein (`403`) |
-| `coach` | Ja | Ja | Nein (`403`) |
-| `admin` | Ja | Ja | Ja |
+| Rolle | Lesen (alle Athleten & Zielzeiten) | Eigene Daten (verknüpftes Profil & Zielzeiten) | Alle Athleten & Zielzeiten verwalten | Benutzerverwaltung (`api/users.php`) |
+|---|---|---|---|---|
+| `athlete` | Ja | Ja (anlegen/bearbeiten, eigene Zielzeiten löschen) | Nein (`403`) | Nein (`403`) |
+| `coach` | Ja | Ja | Ja (inkl. Profil-Löschung) | Nein (`403`) |
+| `admin` | Ja | Ja | Ja (inkl. Profil-Löschung) | Ja |
 
 ### Endpunkte (Übersicht)
 
